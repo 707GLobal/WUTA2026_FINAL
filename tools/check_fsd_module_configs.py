@@ -21,6 +21,7 @@ def module_files(controller=None,can=None):
       'boundary':SRC/'planning/boundary_detector/config/boundary_detector.yaml',
       'planning':SRC/'planning/path_generator/config/path_generator.yaml',
       'ekf':SRC/'localization/localization_manager/config/ekf.yaml',
+      'localization_manager':SRC/'localization/localization_manager/config/localization_manager.yaml',
       'mission':SRC/'system/mission_manager/config/mission_manager.yaml'}
 
 def configuration_files(controller=None,can=None,calibration=None,base_to_zed=None):
@@ -80,7 +81,8 @@ def manifest(controller=None,can=None,model='',can_device='',documents=None):
     need(driver['ros_send_point_cloud_topic']==v['lidar']['input_topic'],'M1驱动与雷达检测输入话题不一致')
     need(v['mission']['lidar_topic']==v['lidar']['input_topic'],'任务自检雷达话题不一致')
     need(v['mission']['camera_topic']==v['camera']['image_topic'],'任务自检相机话题不一致')
-    need(not v['mission']['use_ndt_race_localization'],'当前M1全栈不启动NDT，不能启用NDT比赛定位')
+    localization_config=parameters(SRC/'localization/localization_manager/config/localization_manager.yaml')
+    need(not localization_config['prefer_ndt_in_race'],'当前M1全栈不启动NDT，不能启用NDT比赛定位')
     def finite(x):
         if isinstance(x,dict):
             for value in x.values():finite(value)

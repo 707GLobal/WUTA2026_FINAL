@@ -814,7 +814,8 @@ if [[ "$BRAKE_BENCH" == 0 ]]; then
             -r __node:=ekf_node \
             --params-file "$FSD_WS/src/localization/localization_manager/config/ekf.yaml" \
             -p "debug_out_file:=$FSD_MODULES_DIR/localization/ekf_debug.txt"
-        start_group localization_manager ros2 run localization_manager localization_manager_node
+        start_group localization_manager ros2 run localization_manager localization_manager_node --ros-args \
+            --params-file "$FSD_WS/src/localization/localization_manager/config/localization_manager.yaml"
         if [[ "$DISABLE_INS" == 0 ]]; then
             wait_topic /localization/pose 20 '定位输出' ekf localization_manager chcnav
         else

@@ -8,7 +8,7 @@
 
 Foxglove原生Parameters用于读取和编辑草稿，原生Publish按钮提交保存、检查、启动、停止、查询状态与丢弃草稿后重新读取。PC WebSocket已公告Parameters；Linux无线适配器只写CLI请求邮箱，不另建配置写入器或进程管理器。
 
-CLI清单中的11个核心模块与标准全车入口使用同一批源码YAML。原模块配置页仍读取manifest审计快照；新增E键编辑页与无线接口直接读取所选文件，共享扩展至18项的目录清单。不能把“同一源文件”“上次检查值”“启动覆盖后的值”“算法当前采用值”混为一项。
+CLI清单中的12个核心模块与标准全车入口使用同一批源码YAML。原模块配置页仍读取manifest审计快照；新增E键编辑页与无线接口直接读取所选文件，共享扩展至19项的目录清单。不能把“同一源文件”“上次检查值”“启动覆盖后的值”“算法当前采用值”混为一项。
 
 ## 核心模块对照
 
@@ -26,23 +26,24 @@ CLI清单中的11个核心模块与标准全车入口使用同一批源码YAML�
 | boundary | `planning/boundary_detector/config/boundary_detector.yaml` | boundary_detector_node的--params-file |
 | planning | `planning/path_generator/config/path_generator.yaml` | path_generator_node的--params-file，另覆盖record.run_dir |
 | ekf | `localization/localization_manager/config/ekf.yaml` | ekf_node的--params-file，另覆盖debug_out_file |
+| localization_manager | `localization/localization_manager/config/localization_manager.yaml` | localization_manager_node的--params-file；定位门槛、模式与正式计圈参数 |
 | mission | `system/mission_manager/config/mission_manager.yaml` | mission_manager_node的--params-file |
 
 根入口显式把config_root设为FSD源码src目录；感知节点由 `perception/detection_fusion/launch/fusion_modules_hardware.launch.py` 加载上述camera/adapter/lidar/fusion文件。即使launch本身来自安装包，这个显式参数仍指向源码配置；但Linux安装的launch若未更新，不能只凭Windows源码证明其一致。
 
 ## 额外接入的配置
 
-| 文件（相对主仓库） | 实际用途 | 原11模块审计快照范围（新增编辑器均已接入） |
+| 文件（相对主仓库） | 实际用途 | 审计快照范围（新增编辑器均已接入） |
 | --- | --- | --- |
 | `WUTA-FSD/ros2_ws/src/perception/detection_fusion/config/rsm1_hardware.yaml` | RoboSense驱动config_path | 审计函数读取它检查点云话题，但未放进files/parameters |
-| `WUTA-FSD/ros2_ws/src/perception/detection_fusion/config/zed_hardware.yaml` | ZED驱动ros_params_override_path | 未列入11模块 |
-| `humble-chcnav-cgi_ros2pkg/src/chcnav/config/chcnav_fsd_bridge.yaml` | 惯导解析/桥/日志配置 | 未列入11模块；根启动会额外留配置快照 |
+| `WUTA-FSD/ros2_ws/src/perception/detection_fusion/config/zed_hardware.yaml` | ZED驱动ros_params_override_path | 未列入核心模块清单 |
+| `humble-chcnav-cgi_ros2pkg/src/chcnav/config/chcnav_fsd_bridge.yaml` | 惯导解析/桥/日志配置 | 未列入核心模块清单；根启动会额外留配置快照 |
 | `config/camera_lidar.yaml` | 相机雷达外参，支持CALIBRATION/--calibration覆盖 | 预检查另行检查；不是模块清单的一项 |
 | `config/base_to_zed.yaml` | base_link到ZED的静态外参，支持BASE_TO_ZED/--base-to-zed覆盖 | 预检查另行检查；不是模块清单的一项 |
-| `fsd-visualization-code/src/fsd_visualization/config/topics.yaml` | 显示话题、坐标系与轨迹显示设置 | 不在11模块参数中 |
+| `fsd-visualization-code/src/fsd_visualization/config/topics.yaml` | 显示话题、坐标系与轨迹显示设置 | 不在核心模块参数中 |
 | `fsd-visualization-code/radio_link/radio.yaml` | 无线端口、调度预算和显示配置 | 不在CLI模块参数中，Linux/Windows各自读取本地副本 |
 
-`localization_manager_node`在根入口没有单独加载模块YAML；`ekf.yaml`属于EKF，不应标成该节点专用配置。
+`localization_manager_node`在根入口加载 `localization_manager.yaml`；`ekf.yaml`属于EKF，不应标成该节点专用配置。
 
 根全车入口没有启动KISS/NDT，也没有加载旧 `perception/config/field_tuning.yaml`。这些文件存在不表示当前生效；独立旧感知入口与根入口须分别核对。
 
@@ -94,7 +95,7 @@ CLI清单中的11个核心模块与标准全车入口使用同一批源码YAML�
 
 结果中的 `source_stamp_ns` 为Linux执行结束的Unix纳秒字符串；CLI控制快照用Linux心跳源时间，内嵌结果保留自己的执行源时间。PC本地草稿数/排队文字属于显示元数据，不是新的Linux样本。未加入ROS runtime/effective参数查询；不宣称算法已热更新。MODEL、CAN_IFACE、INS_PORT、运行输出目录和ZED TF等启动覆盖仍按前述规则优先。
 
-18项模块键：controller、can、camera、adapter、lidar、fusion、mapping、boundary、planning、ekf、mission、rslidar、zed、ins、camera_lidar、base_to_zed、visualization、radio_linux。缺失文件在目录中标available=false，不阻止其他模块读取。radio_linux只改Linux副本，需重启无线进程；Windows副本不随远程保存同步，改变串口/量化/链路参数前需配套维护双端配置。
+19项模块键：controller、can、camera、adapter、lidar、fusion、mapping、boundary、planning、ekf、localization_manager、mission、rslidar、zed、ins、camera_lidar、base_to_zed、visualization、radio_linux。缺失文件在目录中标available=false，不阻止其他模块读取。radio_linux只改Linux副本，需重启无线进程；Windows副本不随远程保存同步，改变串口/量化/链路参数前需配套维护双端配置。
 
 ## CLI本地编辑与共享API
 

@@ -28,7 +28,7 @@ C++ 是当前默认融合与双目后端，Python 实现为备用；Python 单�
 
 当前实车以华测 odometry 约束 EKF 的绝对位置、姿态、纵向速度和 yaw rate，EKF 输出50 Hz并发布唯一动态车辆 TF。源码配置保留 sanitized KISS twist 输入，但根入口未启动其发布者。
 
-定位管理按 MissionState.localization_mode 选择 EKF 或 NDT；检查有限位姿/协方差并产生 ready、confidence。FINISH 后停止转发位姿；EMERGENCY 后继续转发用于显示制动轨迹，但保持定位不可用。ready 当前不是对所有置信度、新鲜度和 NDT 门槛的综合判定。
+定位管理按 MissionState 与 `/ndt/map_ready` 选择 EKF 或 NDT，并把实际模式发布到 `/system/localization_mode`；检查有限位姿/协方差、新鲜度、置信度和 NDT 地图门槛后产生综合 ready/confidence，同时用同一标准位姿统计正式圈次。FINISH 后停止转发位姿；EMERGENCY 后继续转发用于显示制动轨迹，但保持定位不可用。
 
 可选 sanitizer 从 KISS 相邻位姿增量得到车体速度/yaw rate，拒绝非有限、异常间隔、超限及与 INS 不一致样本；不把 KISS 任意全局原点直接融合为绝对 pose。NDT 需要地图与初始位姿；map_saver 的 sensor→map 变换仍有 TODO，因此不能直接启用 NDT 比赛定位。
 
@@ -72,7 +72,7 @@ stateDiagram-v2
 
 图省略所有状态均可能发生的急停/设备故障→EMERGENCY边。自检监控点云、原始惯导devpvt和图像心跳，启动宽限4 s，默认超时2 s。GNSS状态0不判设备故障；门控要求新鲜状态4，车检启动不设GNSS门槛，设备心跳自检独立保留。实际发车需模式已选择且 GO；默认 mission_mode 数值不代表已收到 VCU 选择。
 
-任务机当前拥有：地图质量评估、定位质量/新鲜度门槛、NDT可选门槛、正式起终线计圈、状态迁移与传感器自检。RACE要求地图闭合、地图质量、全局中心线、定位门槛、首圈通过及新鲜GNSS状态4。正式计圈由定位建立有限起终线，并检查距离、时间、方向、横向范围和航向。
+任务机拥有：状态迁移、发车/任务门控与传感器自检，并消费地图质量（ConeMap.quality_ok）、聚合定位ready与正式圈次。地图质量由cone_map_builder在冻结地图上计算；定位新鲜度/置信度/NDT门槛与正式起终线计圈由localization_manager负责，计圈检查距离、时间、方向、横向范围和航向。RACE要求地图闭合、地图质量、全局中心线、定位ready、首圈通过及新鲜GNSS状态4。
 
 任务诊断使用 `description` 中的 `diag_version=2 wait=...`。等待原因由任务机提供，
 RACE 判断与诊断复用同一组条件；发布诊断只读取状态。只读监控仅输出变化事件；
@@ -86,9 +86,9 @@ RACE 判断与诊断复用同一组条件；发布诊断只读取状态。只读
 | 事项 | 当前状态 |
 | --- | --- |
 | 雷达 ready 改用自检心跳 | 已实现，不再订阅悬空 lidar_ready |
-| 定位综合 ready、定位模式决策迁入 localization | 未完成；任务机仍评估定位门槛并写定位模式 |
-| 圈次从任务机迁入 localization | 未完成；lap_count 发布者仍是任务机 |
-| 地图质量迁入 mapping 并输出结论 | 未完成；ConeMap 只有 is_closed，质量仍由任务机评估 |
+| 定位综合 ready、定位模式决策迁入 localization | 已完成；ready聚合新鲜度/置信度/NDT门槛，模式经 `/system/localization_mode` 下发 |
+| 圈次从任务机迁入 localization | 已完成；lap_count 由 localization_manager 锁存发布，任务机消费完成阈值 |
+| 地图质量迁入 mapping 并输出结论 | 已完成；cone_map_builder 计算并写入 ConeMap.quality_ok |
 | 解除建图对正式 lap_count 的依赖 | 未完成，当前仍订阅 |
 | NDT 比赛定位完整集成 | 当前默认关闭；map_saver变换、地图和初始化需专项处理 |
 

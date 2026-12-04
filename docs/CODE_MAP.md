@@ -18,11 +18,11 @@
 | 边界 / 中心线 | `planning/boundary_detector/src/boundary_detector_node.cpp`（含processAccelerationMap）、`include/boundary_detector/acceleration_lines.hpp`（同包）、`thirdparty/pathplanning` | `config/boundary_detector.yaml` |
 | 任务路径 / 速度 / 轨迹记录 | `planning/path_generator/src/path_generator_node.cpp` | `config/path_generator.yaml`；记录到 `wuta_logs/<赛项>/<YYYYmmdd_HHMMSS>/trajectory/`，分段为 `trajectory/segments/<赛项>/<YYYYmmdd_HHMMSS>_<序号>/` |
 | 横纵向控制 | `control/controller/src/{controller_node,pure_pursuit,twist_filter}.cpp`、`include/controller/speed_pid.hpp` | `config/controller.yaml`；`test/test_speed_pid.cpp` |
-| 定位输出管理 | `localization/localization_manager/src/localization_manager.cpp` | `config/ekf.yaml`；不自主决定赛项定位模式 |
+| 定位输出管理 / 定位结论 / 正式计圈 | `localization/localization_manager/src/localization_manager.cpp` | `config/{ekf,localization_manager}.yaml`；聚合ready、选择EKF/NDT、发布定位模式与lap_count |
 | EKF / 第三方定位 | `localization/robot_localization`、`localization/kiss-icp` | robot_localization 原生测试/参数；KISS 是否启动由入口决定 |
 | KISS 增量过滤 | `localization/kiss_icp_wrapper/src/kiss_odom_sanitizer_node.cpp` | `config/kiss_icp_hesai128.yaml`；当前实车不启动 |
 | NDT / 点云地图保存 | `localization/ndt_localization/src/{ndt_localization,map_saver}.cpp` | `config/ndt_localization.yaml`；map_saver 坐标变换仍有 TODO |
-| 任务 / 自检 / 计圈 | `system/mission_manager/src/mission_manager.cpp` | `config/mission_manager.yaml`；门控诊断编码在 MissionState.description；车检不设GNSS门槛，设备自检保留 |
+| 任务 / 自检 | `system/mission_manager/src/mission_manager.cpp` | `config/mission_manager.yaml`；消费地图质量/定位ready/lap_count并保留完成圈数阈值；门控诊断编码在 MissionState.description；车检不设GNSS门槛，设备自检保留 |
 | CAN 任务输入 / 执行器输出 | `system/can_interface/src/{can_interface,can_socket}.cpp` | `config/can_interface.yaml`；协议在 `docs_for_can`；GO转发另受0x211整车状态7→8及5 s保险约束 |
 
 ## FSD 之外

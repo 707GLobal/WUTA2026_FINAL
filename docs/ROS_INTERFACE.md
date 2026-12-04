@@ -37,9 +37,10 @@ FINISH/急停后继续采集至现有观察器停稳/断流收尾，导出`curve
 | `/chcnav/odometry` | nav_msgs/Odometry | 华测 FSD 桥 → EKF、CLI首帧检查 |
 | `/chcnav/velocity` | geometry_msgs/TwistStamped | 华测 FSD 桥 → 控制器、规划记录 |
 | `/odometry/filtered` | nav_msgs/Odometry | EKF → 定位管理 |
-| `/localization/pose` | geometry_msgs/PoseStamped | 定位管理 → 建图、边界、规划、控制、任务机、显示 |
-| `/system/localization_ready` | std_msgs/Bool | 定位管理 → 任务机、规划 |
-| `/system/localization_confidence` | std_msgs/Float32 | 定位管理 → 任务机、规划 |
+| `/localization/pose` | geometry_msgs/PoseStamped | 定位管理 → 建图、边界、规划、控制、显示 |
+| `/system/localization_ready` | std_msgs/Bool | 定位管理 → 任务机、规划；聚合位姿有效/新鲜度/置信度/(NDT时的)先验地图 |
+| `/system/localization_confidence` | std_msgs/Float32 | 定位管理 → 规划 |
+| `/system/localization_mode` | std_msgs/UInt8 | 定位管理 → NDT；LOC_KISS_ICP=0 / LOC_NDT=1，Reliable/Transient Local/depth1 |
 | `/mapping/cone_map` | wuta_msgs/ConeMap | 建图 → 边界、任务机、显示；5 Hz |
 | `/planning/centerline` | autoware_msgs/Lane | 边界 → 规划、显示 |
 | `/planning/global_centerline_ready` | std_msgs/Bool | 边界 → 任务机、规划 |
@@ -54,13 +55,13 @@ FINISH/急停后继续采集至现有观察器停稳/断流收尾，导出`curve
 | Topic | 类型 | 发布者 → 消费者 / 语义 |
 | --- | --- | --- |
 | `/system/mission_state` | wuta_msgs/MissionState | 唯一发布者任务机 → 各算法节点、CAN、监控；10 Hz |
-| `/system/lap_count` | std_msgs/UInt32 | 当前唯一发布者任务机 → 建图、规划；正式定位过线计圈 |
+| `/system/lap_count` | std_msgs/UInt32 | 当前唯一发布者定位管理 → 建图、规划、任务机；正式定位过线计圈 |
 | `/system/mission_mode_cmd` | std_msgs/String | CAN → 任务机；trackdrive/skidpad/acceleration/inspection/ebs_test |
 | `/system/start_command` | std_msgs/Bool | CAN → 任务机；RES GO 变化沿，且需 0x211 Byte1 7→8 满 5 s 后才会转发，非周期自动发车 |
 | `/system/emergency` | std_msgs/Bool | CAN 或任务机自检 → 任务机/控制器；急停锁存 |
 | `/system/devices_inspection` | wuta_msgs/DevicesInspection | 任务机 → CAN；ok + failures |
 | `/system/mission_complete` | std_msgs/Bool | 控制器 → 任务机；Trackdrive 由正式圈次完成 |
-| `/ndt/map_ready` | std_msgs/Bool | 可选 map_saver → 任务机；当前默认不依赖 |
+| `/ndt/map_ready` | std_msgs/Bool | 可选 map_saver → 定位管理；仅 `prefer_ndt_in_race` 时参与结论 |
 
 任务机不订阅旧 `/system/lidar_ready`，而以M1点云接收心跳判断雷达在线；惯导自检以`ins_heartbeat_topic`（默认`/chcnav/devpvt`）接收心跳判断，GNSS=0不等于设备离线。默认心跳超时2秒。
 
@@ -76,10 +77,10 @@ FINISH/急停后继续采集至现有观察器停稳/断流收尾，导出`curve
 | --- | --- |
 | Cone | position、color（默认4）、confidence；位置含义由数组 header.frame_id 决定 |
 | ConeArray | Header + Cone[]；保留采样时间与坐标帧 |
-| ConeMap | Header、red/blue/yellow/orange/unknown_cones、is_closed；目前没有地图质量结论字段 |
+| ConeMap | Header、red/blue/yellow/orange/unknown_cones、is_closed、quality_ok；质量结论由建图在冻结地图上计算 |
 | CameraConeDetection | detection_id、bbox_xyxy[4]、color_probabilities[5]、confidence、position_valid、position、position_covariance[9] |
 | CameraConeDetectionArray | Header + detections；曝光时间、矫正后左目光学帧 |
-| MissionState | Header、state、mission_mode、localization_mode、description；description 含门控诊断，监控依赖其格式 |
+| MissionState | Header、state、mission_mode、localization_mode、description；description 含门控诊断，监控依赖其格式。localization_mode 仍恒为 LOC_KISS_ICP，仅供旧显示兼容，实际模式见 `/system/localization_mode` |
 | DevicesInspection | bool ok、string[] failures |
 | Lane / Waypoint | Header + waypoints；每个航点含 PoseStamped 与 TwistStamped，速度剖面在 twist 中 |
 | Command | Header、speed（m/s）、angle（前轮角度，deg）、throttle_brake（[-1,1]，正驱动/负制动）；CAN Signal1 取开度，非 speed |
@@ -96,7 +97,7 @@ FINISH/急停后继续采集至现有观察器停稳/断流收尾，导出`curve
 
 检测和融合保留传感器采样时间；建图按采样时间查 TF，缺失时排队重试。不能用最新车辆位姿直接转换历史检测。相机为曝光时间，框坐标属于矫正后左图，注册深度以米解释。
 
-普通 `create_publisher/subscription(...,10)` 为 Reliable/Volatile/depth10；传感器点云、图像等输入常用 SensorDataQoS。正式 lap_count、global_centerline_ready、path_confidence 使用 Reliable/Transient Local/depth1；CAN/任务机急停使用同类锁存 QoS，GO 不锁存。接入时用 `ros2 topic info -v` 检查双方，实际频率取决于设备与运行负载。
+普通 `create_publisher/subscription(...,10)` 为 Reliable/Volatile/depth10；传感器点云、图像等输入常用 SensorDataQoS。正式 lap_count、localization_mode、global_centerline_ready、path_confidence 使用 Reliable/Transient Local/depth1；CAN/任务机急停使用同类锁存 QoS，GO 不锁存。接入时用 `ros2 topic info -v` 检查双方，实际频率取决于设备与运行负载。
 
 ## 5. CAN 当前实现
 
@@ -137,11 +138,12 @@ CAN接口已回退到 `54a6038`：首份自检结论到达前不发送控制帧�
 ## 任务诊断兼容约定
 
 `/system/mission_state` 的消息结构不变。`description` 保留 lap、mode_selected、
-go_count、go_pending、lidar_ready、localization_ready 及地图/定位/RACE字段，
+go_count、go_pending、lidar_ready、localization_ready 及地图/RACE字段，
 新增 `diag_version=2` 和 `wait=<原因列表或none>`。等待原因由任务机提供，展示端
-不维护第二套门控规则；旧版本或字段缺失时显示未知。
+不维护第二套门控规则；旧版本或字段缺失时显示未知。定位新鲜度、置信度和 NDT
+结论已并入 `/system/localization_ready`，任务机不再输出 pose/confidence/ndt 等待原因。
 原因值包括 lidar、localization、mode、go、map_closed、map_quality、centerline、
-pose、confidence、ndt、lap、emergency、finished。
+lap、emergency、finished。
 `mission_monitor` 只订阅状态和自检，不发布赛项、GO或控制指令。状态事件统一进入
 manager.log；仅在启动前模式缓存不可用时，把首次观察到的赛项补写进 `run.json.mission`。
 目录与归档见 [LOGGING](LOGGING.md)。

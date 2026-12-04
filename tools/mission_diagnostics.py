@@ -1,5 +1,5 @@
 """Display-only formatting; authoritative gates come from mission_manager."""
-WAIT_LABELS = {'lidar': '雷达ready', 'localization': '定位ready', 'mode': '任务选择', 'go': '本次任务GO', 'map_closed': '地图闭合', 'map_quality': '地图质量', 'centerline': '全局中心线', 'pose': '新鲜定位位姿', 'confidence': '定位置信度', 'ndt': 'NDT地图', 'lap': '首圈完成', 'emergency': '急停锁存，GO不能解除', 'finished': '任务已完成'}
+WAIT_LABELS = {'lidar': '雷达ready', 'localization': '定位ready', 'mode': '任务选择', 'go': '本次任务GO', 'map_closed': '地图闭合', 'map_quality': '地图质量', 'centerline': '全局中心线', 'lap': '首圈完成', 'emergency': '急停锁存，GO不能解除', 'finished': '任务已完成'}
 
 STATES = {
     0: 'IDLE 等待就绪', 1: 'READY 已就绪', 2: 'INSPECTION 车检执行中',

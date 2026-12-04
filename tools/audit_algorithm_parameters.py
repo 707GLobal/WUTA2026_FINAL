@@ -179,7 +179,7 @@ for n in ast.walk(lt):
    except Exception:r['effective']='表达式：'+ast.unparse(val)
    r['effective_source']=str(lf)+':'+str(n.lineno)
 # Overrides from the root shell for mission manager.
-for name,value in {'lidar_topic':'/rslidar_points','imu_topic':'/chcnav/odometry','camera_topic':'/zed/zed_node/rgb/image_rect_color','use_ndt_race_localization':False}.items():
+for name,value in {'lidar_topic':'/rslidar_points','imu_topic':'/chcnav/odometry','camera_topic':'/zed/zed_node/rgb/image_rect_color'}.items():
  r=rows.get(('mission_manager',name))
  if r:r['effective']=value;r['effective_source']='start_full_fsd.sh 命令行覆盖'
 for r in rows.values():

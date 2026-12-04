@@ -60,11 +60,12 @@ flowchart TD
   CAN -->|模式 / GO / 急停| MM[任务管理]
   MM -->|MissionState| P
   MM -->|MissionState| C
-  MAP --> MM
-  LM -->|ready / confidence / pose| MM
+  MAP -->|ConeMap含quality_ok| MM
+  LM -->|ready / pose| MM
   B -->|global_centerline_ready| MM
-  MM -->|lap_count| MAP
-  MM -->|lap_count| P
+  LM -->|lap_count| MAP
+  LM -->|lap_count| P
+  LM -->|lap_count| MM
   MM -->|自检结论 / 状态| CAN
 ```
 
@@ -99,7 +100,7 @@ flowchart TD
 | --- | --- | --- |
 | `common/wuta_msgs` | `msg/{Cone,ConeArray}.msg` | 单锥桶和同一采样帧的观测数组；位置帧/时间由数组header提供，不承担跨帧建图 |
 | 同包 | `msg/{CameraConeDetection,CameraConeDetectionArray}.msg` | 图像框、颜色证据、可选三维位置/协方差及曝光header；新检测后端沿用该契约 |
-| 同包 | `msg/ConeMap.msg` | map帧五色锥桶地图及is_closed；没有正式圈次或地图质量结论字段 |
+| 同包 | `msg/ConeMap.msg` | map帧五色锥桶地图、is_closed与quality_ok；质量结论由建图计算，不含正式圈次 |
 | 同包 | `msg/{MissionState,DevicesInspection}.msg` | 任务/赛项/定位枚举、状态诊断和设备自检契约；不包含状态机算法 |
 | `common/autoware_msgs` | `msg/{Waypoint,Lane,Command}.msg` | 航点位姿/速度、路径数组和执行命令；连接边界→规划→控制→CAN |
 | 两个消息包 | `CMakeLists.txt`、`package.xml` | 生成C++/Python消息绑定，无独立运行节点；修改消息需联动消费者、overlay、显示、仿真与历史数据兼容 |
@@ -177,14 +178,14 @@ LiDAR候选、相机检测、CameraInfo、同帧原始点云及TF → `/percepti
 
 | 对应文件 | 功能 |
 | --- | --- |
-| `include/localization_manager/localization_manager.hpp`、`src/localization_manager.cpp` | 保存任务状态/定位模式，选择EKF或NDT，检查有限pose，发布标准pose、ready与confidence |
-| `config/ekf.yaml` | 当前系统对robot_localization EKF的接入配置，不是本管理节点的独立质量门槛表 |
+| `include/localization_manager/localization_manager.hpp`、`src/localization_manager.cpp` | 保存任务状态，选择EKF或NDT，检查有限pose，聚合ready/confidence，并执行正式计圈 |
+| `config/localization_manager.yaml` | 定位结论门槛、NDT偏好及正式计圈参数；`config/ekf.yaml`仍是robot_localization接入配置 |
 | `launch/localization.launch.py` | 另一定位组装入口，会启KISS；是否加入sanitizer另由该入口选项决定 |
 | `CMakeLists.txt` | 构建localization_manager_node并安装config/launch |
 
-输入 `/odometry/filtered`、`/ndt/pose` 和MissionState，输出 `/localization/pose`、`/system/localization_ready`、`/system/localization_confidence`。FINISH停止pose转发；EMERGENCY保留滑行pose用于显示，但定位保持不可用。
+输入 `/odometry/filtered`、`/ndt/pose`、`/ndt/map_ready` 和MissionState，输出 `/localization/pose`、`/system/localization_ready`、`/system/localization_confidence`、`/system/localization_mode`、`/system/lap_count`。FINISH停止pose转发；EMERGENCY保留滑行pose用于显示，但定位保持不可用。
 
-当前定位模式由任务机给出；综合RACE新鲜度/置信度门槛及正式圈次仍在任务机。本节点ready不能代表全部比赛定位条件通过。EKF分支直接将pose帧标为map，依赖根入口当前map/odom同原点关系，修改坐标策略要同步改转换，不只改字符串。它不发布车辆动态TF或控制速度。
+定位模式与结论由本节点决定：RACE且`prefer_ndt_in_race`且先验地图就绪时切NDT，否则EKF；ready综合位姿有效、10 Hz新鲜度超时、置信度门槛及NDT地图门槛。正式圈次在发布pose前用同一过线算法计数并锁存发布，任务机只消费完成结论。EKF分支直接将pose帧标为map，依赖根入口当前map/odom同原点关系，修改坐标策略要同步改转换，不只改字符串。它不发布车辆动态TF或控制速度。
 
 ### 4.7 localization/kiss-icp：第三方点云里程计
 
@@ -231,12 +232,12 @@ ROS包名为`kiss_icp`，包定义在`kiss-icp/ros`；内部C++/Python/评估目
 | 同文件的updateColorEstimate/addColorVote/majorityColor | 上游语义优先、颜色投票/确认与UNKNOWN侧向兜底 |
 | 同文件的consolidateMap/pruneWeakTrackCluster/onPose | 共现约束下重复轨迹合并、弱支持清理、定位跳变冷却与行程维护 |
 | 同文件的onLapCount/checkLoopClosure/closeMap | 正式圈次输入或几何回环触发闭合、冻结与保存 |
-| 同文件的publishMap/publishVisualization/saveMapToYaml | 已确认轨迹五色输出、Marker和YAML资产 |
+| 同文件的publishMap/coneMapQualityPasses/publishVisualization/saveMapToYaml | 已确认轨迹五色输出、冻结地图质量结论、Marker和YAML资产 |
 | `config/cone_map_builder.yaml`、`CMakeLists.txt` | 建图配置与cone_map_builder_node构建 |
 
 根入口将订阅remap到 `/perception/fused/cones`；结合标准pose、正式lap_count与TF输出 `/mapping/cone_map`。几何回环是建图闭合兜底，不是第二套正式计圈。位姿/检测处于不同回调组，修改共享状态必须核对同步，不能按全部单线程处理。
 
-跨帧确认、颜色修正、轨迹去重和地图保存归此节点；中心线归boundary，RACE地图数量/平衡等门槛目前归mission_manager。当前无MissionState订阅或统一reset协议，闭合地图不随切赛项自动重置。
+跨帧确认、颜色修正、轨迹去重、地图保存和地图质量结论归此节点；中心线归boundary，任务机只消费ConeMap.quality_ok。当前无MissionState订阅或统一reset协议，闭合地图不随切赛项自动重置。
 
 ### 4.11 planning/boundary_detector：边界与中心线
 
@@ -291,20 +292,20 @@ ROS包名为`kiss_icp`，包定义在`kiss-icp/ros`；内部C++/Python/评估目
 
 路径目标速度归规划；跟踪误差/PID/转角动态归本包；报文定标归CAN。控制器按停车类赛项终点/低速条件回报mission_complete，Trackdrive正式结束仍归任务机。失效输入/反馈和急停已有不同输出语义，零目标或中性开度不能当作已验收的硬件满制动。
 
-### 4.14 system/mission_manager：权威任务、自检与正式圈次
+### 4.14 system/mission_manager：权威任务与自检
 
 | 对应文件/函数 | 功能 |
 | --- | --- |
 | `include/mission_manager/mission_manager.hpp`、`src/mission_manager.cpp` | 任务/模式/门控状态、ROS订阅与状态迁移调度 |
-| 同cpp的onMissionModeCmd/onStartCommand/advanceWhenReady/transitionTo | 模式选择、GO计数/消费、IDLE/READY发车流程、车检例外及定位模式字段 |
-| 同cpp的coneMapQualityPasses/raceGates/advanceRaceWhenReady | 当前地图质量、综合定位/首圈/GNSS/中心线门槛及MAPPING_DONE→RACE |
-| 同cpp的onPose/updateLapCounter/publishLapCount | 起终线初始化、过线方向/范围/航向与时间/距离检查、正式圈次和Trackdrive结束 |
+| 同cpp的onMissionModeCmd/onStartCommand/advanceWhenReady/transitionTo | 模式选择、GO计数/消费、IDLE/READY发车流程及车检例外 |
+| 同cpp的raceGates/advanceRaceWhenReady | 消费地图质量、聚合定位、首圈、GNSS与中心线结论，完成MAPPING_DONE→RACE |
+| 同cpp的onLapCount | 消费 `/system/lap_count`，达到 `trackdrive_finish_laps` 后结束Trackdrive |
 | 同cpp的lidarReady/gnssReady/startupGnssReady/selfCheckTick | 点云、devpvt、图像心跳、GNSS门控（车检豁免）、宽限与故障锁存 |
 | 同cpp的publishDevicesInspection/onEmergency/onMissionComplete | 设备结论/急停事件、任务急停状态及非Trackdrive完成反馈 |
 | 同cpp的waitingReasons/publishState | 权威wait诊断和MissionState广播，展示端消费相同门控结论 |
 | `config/mission_manager.yaml`、`CMakeLists.txt` | 任务配置、mission_manager_node及华测msg_interfaces等依赖 |
 
-唯一拥有MissionState、正式lap_count、DevicesInspection。当前任务机仍评估地图质量、RACE定位门槛并给出定位模式，不得先在localization/mapping/显示再发布第二份权威结论或圈次。`任务机职责迁移说明`为方案，迁移需要同时调整生产者、消息、消费者和入口。
+唯一拥有MissionState与DevicesInspection。地图质量由cone_map_builder（ConeMap.quality_ok）、定位结论与正式lap_count由localization_manager生产；任务机只消费这些结论并保留Trackdrive完成圈数阈值，不得再发布同义质量、定位模式或圈次结论。
 
 任务机不生成路径/Command。设备在线判断与GNSS定位质量分开：devpvt是惯导心跳，odometry部署参数不是实际设备心跳订阅。界面/监控不得自行决定GO或用默认模式字段冒充真实选择。
 
@@ -336,23 +337,23 @@ CAN业务编码与ZLG硬件搬运分层，模式缓存是ZLG生产/CAN消费关�
 
 ## 5. 状态与发布者所有权
 
-`mission_manager` 唯一发布 `/system/mission_state`，并拥有正式 Trackdrive 圈次；`localization_manager` 发布标准 pose/ready/confidence；EKF 拥有动态 `odom -> base_link`；建图发布 ConeMap，边界节点发布中心线及验收结论，规划发布最终路径，控制器发布 Command。
+`mission_manager` 唯一发布 `/system/mission_state`；`localization_manager` 发布标准 pose/ready/confidence、定位模式与正式 Trackdrive 圈次；EKF 拥有动态 `odom -> base_link`；建图发布 ConeMap，边界节点发布中心线及验收结论，规划发布最终路径，控制器发布 Command。
 
 急停允许 CAN 接口与任务机自检分别发布，同一话题采用锁存 QoS；不应因此复制 MissionState 或 lap_count 发布者。定位模式枚举 `LOC_KISS_ICP` 在当前实车配置中代表 EKF 输出分支，不能由名字推断 KISS 节点正在运行。
 
 | 权威结果/资源 | 当前所有者 | 下游及边界 |
 | --- | --- | --- |
-| MissionState、正式lap_count、自检DevicesInspection、wait诊断 | mission_manager | 算法、CAN和观察工具消费；不新增同义状态机/计圈发布者 |
-| 标准pose/ready/confidence | localization_manager | 下游统一定位出口，综合RACE门槛目前仍在任务机 |
+| MissionState、自检DevicesInspection、wait诊断 | mission_manager | 算法、CAN和观察工具消费；不新增同义状态机发布者 |
+| 标准pose/ready/confidence、定位模式、正式lap_count | localization_manager | 下游统一定位与计圈出口；任务机只消费ready/lap结论 |
 | 动态odom→base_link | EKF | 其他来源不得发布同一TF边 |
 | 静态map→odom、base_link→ZED | 根入口 | 坐标策略/外参变更联动定位与TF |
 | 相机光学帧→雷达静态外参 | 模块化感知launch | 读取实际选定的标定资产 |
 | 华测odometry/车体velocity | 华测FSD桥 | EKF与控制使用，不增加第二份实车速度发布者 |
-| ConeMap、is_closed与稳定轨迹 | cone_map_builder | 融合/显示不再维护权威世界地图 |
+| ConeMap、is_closed、quality_ok与稳定轨迹 | cone_map_builder | 融合/显示不再维护权威世界地图或质量结论 |
 | 中心线、全局ready、path_confidence | boundary_detector | 规划和任务机消费验收结果 |
 | final_waypoints与最终速度剖面 | path_generator | 控制消费，不在控制/CAN再生赛项路线 |
 | Command | controller | 标定仍走同一出口；CAN只编码 |
-| 非Trackdrive mission_complete | controller | 任务机消费；Trackdrive正式结束由任务机圈次决定 |
+| 非Trackdrive mission_complete | controller | 任务机消费；Trackdrive正式结束由任务机消费lap_count后决定 |
 | 模式/GO的ROS表达 | can_interface | 真实CAN输入，GO不恢复/模拟重放 |
 | emergency事件 | CAN与任务机自检 | 有意支持多个故障源，消费者锁存；不推广成一般业务状态双所有者 |
 | 运行目录/run.json、manager.log | 管理器或直接入口采集器，复用RunLog | 同一次运行一个生命周期所有者，模块仅写分配的数据 |
@@ -488,7 +489,7 @@ CLI正常启动由 `manager.py:ensure_radio` 调用现有无线入口，以独�
 | 边界/中心线/全局环线 | boundary_detector及既有pathplanning | 在path_generator或controller重建边界算法 |
 | 赛项路线、锚点、速度策略 | path_generator现有分支 | 在控制/CAN再次规划路线或叠加隐蔽赛项速度帽 |
 | 跟踪、PID、转角动态 | controller/PurePursuit/TwistFilter/SpeedPid | 规划器/界面直接发Command |
-| GO、自检、正式圈次和任务状态 | mission_manager，硬件事件解析在CAN | 展示端另判放行/计圈或维护第二套任务机 |
+| GO、自检和任务状态 | mission_manager，硬件事件解析在CAN | 展示端另判放行或维护第二套任务机；计圈归localization_manager |
 | CAN协议、缓存、发送失效策略 | can_interface/can_socket/mode_cache，传输在ZLG | 桥内重算控制算法，界面补发执行指令 |
 | 启动、日志、显示、仿真 | 第9节现有入口与工具 | 再写生产全栈启动器、运行目录管理者或同义状态桥 |
 
@@ -534,7 +535,7 @@ CLI日志所有者在 `.runtime/fsd_manager/radio_run.json` 原子发布当前sc
 
 显示无线侧新增 `radio_link/fsd_radio/rpc.py`（有界分块可靠传输）和 `cli_control.py`（Linux邮箱传输与PC草稿/参数适配）。Linux无线不直接改YAML、不管理FSD进程；Foxglove原生Parameters/Publish最终委托CLI既有操作。只读ROS显示桥边界保持；此次新增的是经CLI授权的管理操作接口，不是驾驶GO/转向/油门出口。
 
-18项配置目录归 `tools/check_fsd_module_configs.py:configuration_files`；原11模块manifest用于审计快照，新增编辑读取实际文件。保存与运行生效明确区分，保存不自动重启。CLI需常驻，停止FSD保留CLI及独立无线进程；启动就绪以phase/日志为准。接口/部署详见 [FOXGLOVE_PARAMETERS](FOXGLOVE_PARAMETERS.md)。本轮未运行测试、构建、WSL或实机操作。
+19项配置目录归 `tools/check_fsd_module_configs.py:configuration_files`；12模块manifest用于审计快照，新增编辑读取实际文件。保存与运行生效明确区分，保存不自动重启。CLI需常驻，停止FSD保留CLI及独立无线进程；启动就绪以phase/日志为准。接口/部署详见 [FOXGLOVE_PARAMETERS](FOXGLOVE_PARAMETERS.md)。本轮未运行测试、构建、WSL或实机操作。
 
 ## 无线0.7.1：指令调度与数据隔离
 
