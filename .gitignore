@@ -6,6 +6,9 @@
 /models/*.engine
 /config/camera_lidar.yaml
 
+# Local editor/agent rules
+/.trae/
+
 # Python and tool caches
 __pycache__/
 *.py[cod]
