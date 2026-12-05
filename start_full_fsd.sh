@@ -462,32 +462,26 @@ build_workspaces() {
     source /opt/ros/humble/setup.bash
     set -u
     if [[ "$BRAKE_BENCH" == 1 ]]; then
-        (cd "$CHC_WS" && colcon build --packages-select msg_interfaces --cmake-args -DPython3_EXECUTABLE=/usr/bin/python3)
-        set +u
-        source "$CHC_WS/install/setup.bash"
-        set -u
         (cd "$FSD_WS" && colcon build --base-paths src --symlink-install --parallel-workers 2 \
             --packages-up-to controller mission_manager can_interface \
             --cmake-args -DPython3_EXECUTABLE=/usr/bin/python3)
         report_ok 'FSD 算法包构建完成'
         return
     fi
-    local chc_packages=(msg_interfaces)
-    [[ "$DISABLE_INS" == 1 ]] || chc_packages+=(chcnav)
-    (cd "$CHC_WS" && colcon build --packages-select "${chc_packages[@]}" \
-        --cmake-clean-cache --cmake-args \
-        -DPython3_EXECUTABLE=/usr/bin/python3 -DPYTHON_EXECUTABLE=/usr/bin/python3 \
-        -DPYTHON_INCLUDE_DIR=/usr/include/python3.10 \
-        -DPYTHON_LIBRARY=/usr/lib/x86_64-linux-gnu/libpython3.10.so \
-        -DPYTHON_INSTALL_DIR=lib/python3.10/site-packages)
     if [[ "$DISABLE_INS" == 0 ]]; then
+        (cd "$CHC_WS" && colcon build --packages-up-to chcnav \
+            --cmake-clean-cache --cmake-args \
+            -DPython3_EXECUTABLE=/usr/bin/python3 -DPYTHON_EXECUTABLE=/usr/bin/python3 \
+            -DPYTHON_INCLUDE_DIR=/usr/include/python3.10 \
+            -DPYTHON_LIBRARY=/usr/lib/x86_64-linux-gnu/libpython3.10.so \
+            -DPYTHON_INSTALL_DIR=lib/python3.10/site-packages)
         report_ok '华测驱动与消息包构建完成'
+        set +u
+        source "$CHC_WS/install/setup.bash"
+        set -u
     else
-        echo '[跳过] 惯导驱动构建：仅保留其他节点依赖的msg_interfaces消息包'
+        echo '[跳过] 惯导驱动与消息包构建：FSD 已不依赖 msg_interfaces'
     fi
-    set +u
-    source "$CHC_WS/install/setup.bash"
-    set -u
     (cd "$FSD_WS" && colcon build --base-paths src --symlink-install --parallel-workers 2 \
         --cmake-args -DPython3_EXECUTABLE=/usr/bin/python3)
     report_ok 'FSD 算法包构建完成'
@@ -498,8 +492,12 @@ build_visualization() {
     report_ok 'fsd-visualization-code 可视化与安全图像插件构建完成'
 }
 
-if [[ "$BUILD" == yes || ( "$BUILD" == auto &&
-    ( ! -f "$CHC_WS/install/setup.bash" || ! -f "$FSD_WS/install/setup.bash" ) ) ]]; then
+needs_build=no
+[[ -f "$FSD_WS/install/setup.bash" ]] || needs_build=yes
+if [[ "$BRAKE_BENCH" == 0 && "$DISABLE_INS" == 0 && ! -f "$CHC_WS/install/setup.bash" ]]; then
+    needs_build=yes
+fi
+if [[ "$BUILD" == yes || ( "$BUILD" == auto && "$needs_build" == yes ) ]]; then
     build_workspaces
 fi
 if [[ "$ACTION" == build_only ]]; then
@@ -514,7 +512,9 @@ if [[ "$RVIZ" == 1 ]]; then
     fi
     [[ -f "$VIS_WS/install/local_setup.bash" ]] || fail '可视化尚未构建，请先执行 ./start_full_fsd.sh --build-only，或移除 --skip-build'
 fi
-require_file "$CHC_WS/install/setup.bash"
+if [[ "$BRAKE_BENCH" == 0 && "$DISABLE_INS" == 0 ]]; then
+    require_file "$CHC_WS/install/setup.bash"
+fi
 require_file "$FSD_WS/install/setup.bash"
 check_prerequisites
 [[ "$SENSOR_ONLY" == 1 || "$BRAKE_BENCH" == 1 ]] || read_base_to_zed
@@ -530,7 +530,9 @@ if [[ "$BRAKE_BENCH" == 0 ]]; then
     source "$ZED_SETUP"
     source "$RSLIDAR_SETUP"
 fi
-source "$CHC_WS/install/setup.bash"
+if [[ "$BRAKE_BENCH" == 0 && "$DISABLE_INS" == 0 ]]; then
+    source "$CHC_WS/install/setup.bash"
+fi
 source "$FSD_WS/install/setup.bash"
 set -u
 report_ok 'ROS 与硬件、算法工作空间环境加载完成'

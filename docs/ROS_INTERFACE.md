@@ -33,7 +33,8 @@ FINISH/急停后继续采集至现有观察器停稳/断流收尾，导出`curve
 | `/perception/lidar/cones_raw` | wuta_msgs/ConeArray | LiDAR 检测 → 后融合 |
 | `/perception/fused/cones` | wuta_msgs/ConeArray | 后融合 → 建图（原订阅 `/perception/lidar/cones` 被 remap）及显示 |
 | `/perception/fusion/status` | std_msgs/String | 后融合 → 调试工具，内容为 JSON |
-| `/chcnav/devpvt` | msg_interfaces/Hcinspvatzcb | 华测协议节点 → FSD桥、任务机设备心跳及GNSS门控、终端状态 |
+| `/chcnav/devpvt` | msg_interfaces/Hcinspvatzcb | 华测协议节点 → FSD桥、数据日志（华测内部链路） |
+| `/chcnav/gnss_status` | std_msgs/UInt8 | 华测 FSD 桥 → 任务机设备心跳及GNSS门控、CLI状态 |
 | `/chcnav/odometry` | nav_msgs/Odometry | 华测 FSD 桥 → EKF、CLI首帧检查 |
 | `/chcnav/velocity` | geometry_msgs/TwistStamped | 华测 FSD 桥 → 控制器、规划记录 |
 | `/odometry/filtered` | nav_msgs/Odometry | EKF → 定位管理 |
@@ -63,7 +64,7 @@ FINISH/急停后继续采集至现有观察器停稳/断流收尾，导出`curve
 | `/system/mission_complete` | std_msgs/Bool | 控制器 → 任务机；Trackdrive 由正式圈次完成 |
 | `/ndt/map_ready` | std_msgs/Bool | 可选 map_saver → 定位管理；仅 `prefer_ndt_in_race` 时参与结论 |
 
-任务机不订阅旧 `/system/lidar_ready`，而以M1点云接收心跳判断雷达在线；惯导自检以`ins_heartbeat_topic`（默认`/chcnav/devpvt`）接收心跳判断，GNSS=0不等于设备离线。默认心跳超时2秒。
+任务机不订阅旧 `/system/lidar_ready`，而以M1点云接收心跳判断雷达在线；惯导自检以`ins_heartbeat_topic`（默认`/chcnav/gnss_status`）接收心跳判断，GNSS=0不等于设备离线。默认心跳超时2秒。
 
 `MissionState.description`包含`gnss_status`、`gnss_ready`及`wait`等诊断，显示端消费实际字段。GNSS=4为RTK固定解定位定向，8为固定解定位不定向，不等同于4。`gnss_ready`反映当前赛项的启动门控：车检不设GNSS门槛（设备心跳自检仍保留），其他任务及RACE要求新鲜4；完整0–9含义见`tools/gnss_status.py`。
 

@@ -128,7 +128,7 @@ PY
 ./start_full_fsd.sh --stop
 ```
 
-`--check` 检查部署文件、设备/网络和已有资源，失败原因以输出为准。`--build-only` 构建华测msg_interfaces/chcnav、当前FSD各包、ZLG桥和显示包。默认自动构建仅在关键setup缺失时触发，已有install不保证源码修改已重建。
+`--check` 检查部署文件、设备/网络和已有资源，失败原因以输出为准。`--build-only` 在启用惯导时构建华测chcnav（连带msg_interfaces），并构建当前FSD各包、ZLG桥和显示包；`--no-ins`/制动台架不构建华测消息包。默认自动构建仅在关键setup缺失时触发，已有install不保证源码修改已重建。
 
 当前根脚本的 FSD 构建分支只显式传入 `Python3_EXECUTABLE`，尚未自动落实3.1节全部参数与消息类型验证；遇到已有 Conda 缓存时，先按3.1节完成修复，不把 `--build-only` 成功当作 Python ABI 正确的证明。
 
@@ -160,7 +160,7 @@ ros2 topic echo --once /system/devices_inspection
 ros2 run tf2_ros tf2_echo map base_link
 ```
 
-惯导无输出先按[临时诊断](惯导临时诊断记录.md)检查字节、解析、CRC、devpvt到桥和拒绝计数。当前桥门槛为0，GNSS状态0本身不停止发布；任务自检用原始devpvt心跳，GNSS质量与设备在线分开。普通任务及RACE要求新鲜GNSS=4，车检不设GNSS门槛，仍保留设备心跳自检，GO仍需真实输入。
+惯导无输出先按[临时诊断](惯导临时诊断记录.md)检查字节、解析、CRC、devpvt到桥、`/chcnav/gnss_status`和拒绝计数。当前桥门槛为0，GNSS状态0本身不停止发布；任务自检用桥转发的`/chcnav/gnss_status`心跳，GNSS质量与设备在线分开。普通任务及RACE要求新鲜GNSS=4，车检不设GNSS门槛，仍保留设备心跳自检，GO仍需真实输入。
 
 定位不ready时查华测→EKF→定位输出；地图为空时查融合颜色、时间、map←rslidar TF和最少命中；无路径时查红蓝数量、边界与方向；无法发车查自检、模式、GO是否已消费与状态门槛。监控超过3 s无状态广播会提示，具体信息见 `manager.log`。
 

@@ -45,7 +45,7 @@ flowchart TD
   F -->|fused/cones| MAP[锥桶地图]
   INS[华测驱动与 FSD 桥] -->|odometry| EKF[robot_localization EKF]
   INS -->|velocity| C[控制器]
-  INS -->|devpvt心跳及GNSS状态| MM[任务管理]
+  INS -->|gnss_status心跳及GNSS状态| MM[任务管理]
   EKF --> LM[定位管理]
   LM -->|pose| MAP
   LM -->|pose| B[边界与中心线]
@@ -300,14 +300,14 @@ ROS包名为`kiss_icp`，包定义在`kiss-icp/ros`；内部C++/Python/评估目
 | 同cpp的onMissionModeCmd/onStartCommand/advanceWhenReady/transitionTo | 模式选择、GO计数/消费、IDLE/READY发车流程及车检例外 |
 | 同cpp的raceGates/advanceRaceWhenReady | 消费地图质量、聚合定位、首圈、GNSS与中心线结论，完成MAPPING_DONE→RACE |
 | 同cpp的onLapCount | 消费 `/system/lap_count`，达到 `trackdrive_finish_laps` 后结束Trackdrive |
-| 同cpp的lidarReady/gnssReady/startupGnssReady/selfCheckTick | 点云、devpvt、图像心跳、GNSS门控（车检豁免）、宽限与故障锁存 |
+| 同cpp的lidarReady/gnssReady/startupGnssReady/selfCheckTick | 点云、gnss_status、图像心跳、GNSS门控（车检豁免）、宽限与故障锁存 |
 | 同cpp的publishDevicesInspection/onEmergency/onMissionComplete | 设备结论/急停事件、任务急停状态及非Trackdrive完成反馈 |
 | 同cpp的waitingReasons/publishState | 权威wait诊断和MissionState广播，展示端消费相同门控结论 |
-| `config/mission_manager.yaml`、`CMakeLists.txt` | 任务配置、mission_manager_node及华测msg_interfaces等依赖 |
+| `config/mission_manager.yaml`、`CMakeLists.txt` | 任务配置、mission_manager_node及标准消息依赖（不依赖华测消息包） |
 
 唯一拥有MissionState与DevicesInspection。地图质量由cone_map_builder（ConeMap.quality_ok）、定位结论与正式lap_count由localization_manager生产；任务机只消费这些结论并保留Trackdrive完成圈数阈值，不得再发布同义质量、定位模式或圈次结论。
 
-任务机不生成路径/Command。设备在线判断与GNSS定位质量分开：devpvt是惯导心跳，odometry部署参数不是实际设备心跳订阅。界面/监控不得自行决定GO或用默认模式字段冒充真实选择。
+任务机不生成路径/Command。设备在线判断与GNSS定位质量分开：`/chcnav/gnss_status`（`std_msgs/UInt8`，桥转发原始`stat[1]`）是惯导心跳，devpvt仅保留在华测内部与日志；odometry部署参数不是实际设备心跳订阅。界面/监控不得自行决定GO或用默认模式字段冒充真实选择。
 
 ### 4.15 system/can_interface：业务协议与SocketCAN
 
@@ -412,7 +412,7 @@ wuta_logs/
 2026-10-14 起代码归独立 CLI 仓库管理，宿主通过 `fsd_startup` 子模块固定提交版本；路径和根 `start_fsd_manager.sh` 入口保持不变。CLI仍消费宿主 `tools/`、配置和启动脚本，不复制算法或另建全栈编排；开发文档继续在宿主 `docs/` 维护。本地认证文件留在子模块工作目录且不入库。
 界面无命令输入框或数字页面快捷键，通过Tab切换区域、方向键和Enter选择页面。启动包维护约定见 [启动管理开发指南](DEVELOPMENT.md#startup-development)。
 
-惯导数据传输与定位质量分开：桥默认门槛0，任务机用devpvt判设备在线，另以GNSS门控决定任务推进；车检不设GNSS门槛，设备心跳自检仍保留，其他任务及RACE要求新鲜4。终端只订阅ROS数据，不额外读取串口。临时诊断在已有驱动内部采集，不改变串口读者数量。
+惯导数据传输与定位质量分开：桥默认门槛0，任务机用`/chcnav/gnss_status`判设备在线，另以GNSS门控决定任务推进；车检不设GNSS门槛，设备心跳自检仍保留，其他任务及RACE要求新鲜4。终端只订阅ROS数据，不额外读取串口。临时诊断在已有驱动内部采集，不改变串口读者数量。
 
 ## 9. FSD之外的模块文件与复用入口
 
@@ -422,8 +422,8 @@ wuta_logs/
 | --- | --- |
 | 华测`src/chcnav/src/hc_msg_parser_node/HcMsgParserLaunchNode.cpp`、同级`hc_msg_parser`/`device_connector`目录 | 设备字节读取、帧解析与通信后端；设备数据采集复用唯一现有读者 |
 | 华测`src/chcnav/src/hc_cgi_protocol_process_node/HcCgiProtocolProcessNode.cpp`及协议c/h | 协议解码、devpvt等原始消息；不负责赛项状态或控制 |
-| 华测`src/chcnav/src/chcnav_fsd_bridge/ChcnavFsdBridge.cpp` | 地理坐标/姿态与车体速度适配、协方差/有效性过滤；不发布车辆动态TF或决定GO |
-| 华测`src/msg_interfaces`、`src/chcnav/src/chcnav_data_logger/ChcnavDataLogger.cpp` | 设备消息契约与原始数据记录；不替代FSD业务消息或统一运行目录管理 |
+| 华测`src/chcnav/src/chcnav_fsd_bridge/ChcnavFsdBridge.cpp` | 地理坐标/姿态与车体速度适配、原始GNSS状态转发、协方差/有效性过滤；不发布车辆动态TF或决定GO |
+| 华测`src/msg_interfaces`、`src/chcnav/src/chcnav_data_logger/ChcnavDataLogger.cpp` | 华测内部设备消息契约与原始数据记录；FSD只消费桥输出的标准消息，不依赖该消息包 |
 | 华测`src/chcnav/src/hc_msg_parser_node/temporary_ins_diagnostics.hpp`、`src/chcnav/scripts/{start_chcnav_fsd.sh,check_serial_port.py}` | 已有读链内诊断、惯导组装与串口占用检查；界面不额外读取串口 |
 | ZLG`main.c`、`can_side.c`、`zlg_side.c` | SocketCAN与USB CAN双向原始帧搬运及设备资源；业务协议仍在FSD can_interface |
 | ZLG`mode_cache.{c,h}`、`can_log.{c,h}`、`logger.{c,h}` | 会话模式快照、报文日志及桥运行日志 |
@@ -475,7 +475,7 @@ CLI正常启动由 `manager.py:ensure_radio` 调用现有无线入口，以独�
 | `tools/{sim_metrics,summarize_wuta_sim,review_sim_geometry}.py`、`run_wuta_sim_regression.sh` | 路径指标、结果汇总、几何复核及批量回归；不在评估器另维护驾驶算法 |
 | 各模块和根`tools`的测试 | 验证已有实现/接口；仿真替代发布者只在隔离运行环境中使用 |
 
-2026-10-14显示默认速度已接入`/chcnav/velocity`；部分备用后端接口支持仍不同；仿真应核对当前devpvt/GNSS契约，而非只复用历史通过记录。此类接入问题优先修正对应显示/适配/仿真模块，不新增重复速度桥、诊断状态机或感知链来绕过差异。
+2026-10-14显示默认速度已接入`/chcnav/velocity`；部分备用后端接口支持仍不同；仿真应核对当前`gnss_status`/GNSS契约，而非只复用历史通过记录。此类接入问题优先修正对应显示/适配/仿真模块，不新增重复速度桥、诊断状态机或感知链来绕过差异。
 
 ## 10. 新需求的修改归属与开发前检查
 

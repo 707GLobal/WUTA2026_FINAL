@@ -16,7 +16,7 @@ from dashboard import message_summary, Telemetry
 def test_only_four_allows_next_stage(code):
     assert gnss_allows_start(code) is (code == 4)
     assert gnss_description(code) != '未知状态'
-    text = message_summary('GNSS', SimpleNamespace(stat=[1, code]))
+    text = message_summary('GNSS', SimpleNamespace(data=code))
     assert f'状态码={code}' in text and gnss_description(code) in text
     assert '门控' not in text and '允许下一阶段' not in text
 
@@ -25,7 +25,7 @@ def test_status_zero_is_online_when_messages_arrive():
     with patch.object(Telemetry, 'spin', return_value=None):
         monitor = Telemetry('/unused')
         monitor.thread.join()
-        monitor.record('GNSS', SimpleNamespace(stat=[1, 0]))
+        monitor.record('GNSS', SimpleNamespace(data=0))
         lines = monitor.lines(['GNSS'])
         assert '[在线]' in lines
         assert '未知（等待任务机诊断）' in lines
@@ -72,7 +72,7 @@ def test_sensor_page_follows_mission_gate_and_expires_diagnostics():
     with patch.object(Telemetry, 'spin', return_value=None):
         monitor = Telemetry('/unused')
         monitor.thread.join()
-        monitor.record('GNSS', SimpleNamespace(stat=[1, 6]))
+        monitor.record('GNSS', SimpleNamespace(data=6))
         for mode, ready, expected in [(3, 1, '不要求（车检）'), (2, 0, '等待状态4'),
                                       (2, 1, '通过')]:
             monitor.record('任务', SimpleNamespace(state=1, mission_mode=mode, localization_mode=0,

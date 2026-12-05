@@ -70,7 +70,7 @@ stateDiagram-v2
   INSPECTION --> FINISH: 车检完成
 ```
 
-图省略所有状态均可能发生的急停/设备故障→EMERGENCY边。自检监控点云、原始惯导devpvt和图像心跳，启动宽限4 s，默认超时2 s。GNSS状态0不判设备故障；门控要求新鲜状态4，车检启动不设GNSS门槛，设备心跳自检独立保留。实际发车需模式已选择且 GO；默认 mission_mode 数值不代表已收到 VCU 选择。
+图省略所有状态均可能发生的急停/设备故障→EMERGENCY边。自检监控点云、桥转发的gnss_status和图像心跳，启动宽限4 s，默认超时2 s。GNSS状态0不判设备故障；门控要求新鲜状态4，车检启动不设GNSS门槛，设备心跳自检独立保留。实际发车需模式已选择且 GO；默认 mission_mode 数值不代表已收到 VCU 选择。
 
 任务机拥有：状态迁移、发车/任务门控与传感器自检，并消费地图质量（ConeMap.quality_ok）、聚合定位ready与正式圈次。地图质量由cone_map_builder在冻结地图上计算；定位新鲜度/置信度/NDT门槛与正式起终线计圈由localization_manager负责，计圈检查距离、时间、方向、横向范围和航向。RACE要求地图闭合、地图质量、全局中心线、定位ready、首圈通过及新鲜GNSS状态4。
 

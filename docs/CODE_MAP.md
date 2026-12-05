@@ -40,7 +40,7 @@ CLI与无线独立进程联启：`fsd_startup/manager.py:ensure_radio` → `fsd-
 | 实车编排 / 进程清理 | [start_full_fsd.sh](../start_full_fsd.sh) |
 | 纯键盘终端与自启 | 根 `start_fsd_manager.sh`；独立 [CLI子模块](https://github.com/starry1N/WUTA-FSD-CLI) 的 `fsd_startup/{manager,terminal_ui,dashboard,runtime_checks}.py`、`autostart.sh`；[开发指南](DEVELOPMENT.md#startup-development) |
 | 模块配置 / 组件日志选择器 | `fsd_startup/terminal_ui.py`；配置消费审计 `manifest.json`，日志读取当前模块目录；键盘回归 `fsd_startup/test_terminal_ui.py` |
-| GNSS状态含义 | `tools/gnss_status.py`；任务门控在mission_manager，CLI车辆/传感器页及运行检查消费权威诊断；车检显示不要求 |
+| GNSS状态含义 | `tools/gnss_status.py`；状态由华测`ChcnavFsdBridge`以`/chcnav/gnss_status`（`std_msgs/UInt8`）转发，任务门控在mission_manager，CLI车辆/传感器页及运行检查消费权威诊断；车检显示不要求 |
 | 惯导分层诊断 | `temporary_ins_diagnostics.hpp`与华测parser/protocol/bridge内计数；[诊断记录](惯导临时诊断记录.md) |
 | CAN模式会话缓存 | `zlgcan_bridge/mode_cache.{c,h}`；`system/can_interface/src/mode_cache.cpp`及`mode_cache`配置 |
 | 华测解析和 FSD 桥 | `humble-chcnav-cgi_ros2pkg/src/chcnav/src/chcnav_fsd_bridge/ChcnavFsdBridge.cpp`；`scripts/start_chcnav_fsd.sh`；`config/chcnav_fsd_bridge.yaml` |
